@@ -5,13 +5,20 @@
   var LL = window.LL || (window.LL = {});
   var C = LL.CONFIG;
 
-  // Current clear-vision radius in px. Shrinks as the wick burns down,
-  // and flickers a little so the light feels alive.
+  // The flicker multiplier for the light: a gentle breathing at full
+  // wick, growing and quickening when the wick is low — the lantern is
+  // struggling. Pure function of in-game time, so it is deterministic.
+  LL.wickFlicker = function (state, timeMs) {
+    var low = LL.wickIsLow(state) ? 1 : 0;
+    return 1 + 0.03 * Math.sin(timeMs / 90) + 0.015 * Math.sin(timeMs / 37)
+      + low * (0.045 * Math.sin(timeMs / 23) + 0.02 * Math.sin(timeMs / 11));
+  };
+
+  // Current clear-vision radius in px. Shrinks as the wick burns down.
   LL.lanternRadius = function (state, timeMs) {
     var frac = Math.max(0, state.fuel / C.fuelMax);
     var base = C.lanternRadiusMin + (C.lanternRadiusBase - C.lanternRadiusMin) * frac;
-    var flicker = 1 + 0.03 * Math.sin(timeMs / 90) + 0.015 * Math.sin(timeMs / 37);
-    return base * flicker;
+    return base * LL.wickFlicker(state, timeMs);
   };
 
   // Burn wick for dt seconds of play. Returns true when the wick dies.

@@ -18,8 +18,13 @@
     fuelOilPickup: 22,        // wick restored by an oil flask
     fuelShortcutCost: 15,     // wick paid to break a cracked shortcut wall
     fuelTeleportCost: 10,     // wick paid to teleport back to a pebble
+    fuelCachePickup: 12,     // wick refunded by an ember cache in a dead end
+    cacheFlareBonus: 1,      // flares found in an ember cache
     lanternRadiusBase: 320,   // px of clear vision at full wick
     lanternRadiusMin: 140,     // px when the wick is nearly gone
+    shakeMaxX: 12,             // px of camera shake at trauma 1 (x)
+    shakeMaxY: 8,              // px of camera shake at trauma 1 (y)
+    traumaDecay: 1.2,          // trauma lost per real second
     palette: {
       paper: '#0b0a12',
       paperLight: '#1a1626',

@@ -31,7 +31,7 @@
       p.name = 'The Stacks';
       p.flares = 3;
       p.hasLockedDoor = true;
-      p.unlockNote = 'Locked door: find the brass key in a side branch.';
+      p.unlockNote = 'Locked door: find the brass key off the main path. Ember caches hide in dead ends.';
     } else if (n === 3) {
       p.name = 'The Long Gallery';
       p.flares = 3;

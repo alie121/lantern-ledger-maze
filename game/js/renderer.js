@@ -15,17 +15,34 @@
     if (state.mode === 'title') { LL.drawTitle(ctx, state); return; }
     if (!state.maze) return;
 
+    // Juice: trauma shake moves the WORLD camera only (the HUD stays
+    // put), and a zoom punch scales the world around the exit. The
+    // ledger, HUD, toasts and panels never shake or zoom.
+    var shake = LL.shakeOffset(state);
+    var renderCam = { x: state.cam.x + shake.x, y: state.cam.y + shake.y };
+    var zoom = LL.zoomScale(state);
+    var realCam = state.cam;
+    state.cam = renderCam;
+    ctx.save();
+    if (zoom !== 1) {
+      var fz = state.feel;
+      ctx.translate(fz.zoomCx, fz.zoomCy);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-fz.zoomCx, -fz.zoomCy);
+    }
     LL.drawMaze(ctx, state);
     LL.drawPickups(ctx, state);
-    LL.drawExit(ctx, state, state.cam, state.timeMs);
+    LL.drawExit(ctx, state, renderCam, state.timeMs);
     LL.drawPlayer(ctx, state);
-    LL.drawDarkness(ctx, state, state.cam, state.timeMs);
+    LL.drawDarkness(ctx, state, renderCam, state.timeMs);
     // The exit gate is a beacon: it glows through the dark so it is
     // always findable, even from the far side of the maze.
-    LL.drawExit(ctx, state, state.cam, state.timeMs);
+    LL.drawExit(ctx, state, renderCam, state.timeMs);
     // Particles after the darkness so the finish fanfare pops.
-    LL.drawParticles(ctx, state, state.cam);
-    LL.drawExitHint(ctx, state, state.cam);
+    LL.drawParticles(ctx, state, renderCam);
+    LL.drawExitHint(ctx, state, renderCam);
+    ctx.restore();
+    state.cam = realCam;
     // The end-of-maze panel already reports the ledger, so the ledger
     // steps aside and never fights the panel for the corner.
     if (state.mode !== 'mazeDone' && state.mode !== 'runDone' && state.mode !== 'wickOut') {
@@ -33,10 +50,16 @@
     }
     LL.drawHud(ctx, state);
     LL.drawToast(ctx, state);
+    LL.drawHint(ctx, state);
+    LL.drawFlash(ctx, state);
     if (state.mode === 'pause') LL.drawPause(ctx, state);
     if (state.mode === 'mazeDone') LL.drawMazeDone(ctx, state);
     if (state.mode === 'runDone') LL.drawRunDone(ctx, state);
     if (state.mode === 'wickOut') LL.drawWickOut(ctx, state);
+    // Floating numbers last, on top of every panel: the feedback they
+    // carry (a wick cost, a pickup) must stay legible even when the
+    // toast or a panel sits over the spot where they rise.
+    LL.drawPops(ctx, state, renderCam);
   };
 
   // The maze itself: thick ink walls with a lighter top edge, dark
@@ -146,29 +169,73 @@
       ctx.beginPath(); ctx.moveTo(kx + 8, ky); ctx.lineTo(kx + 8, ky + 5); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(kx + 12, ky); ctx.lineTo(kx + 12, ky + 5); ctx.stroke();
     }
+    // Ember caches: a gold-red ember glowing in a dead end, pulsing on
+    // in-game time so the frame is identical every render.
+    if (m.caches) {
+      for (var ci = 0; ci < m.caches.length; ci++) {
+        var ca = m.caches[ci];
+        if (ca.taken) continue;
+        var cx = (ca.x + 0.5) * T - cam.x, cy = (ca.y + 0.5) * T - cam.y;
+        var pulse = 1 + 0.15 * Math.sin(state.timeMs / 240);
+        var cg = ctx.createRadialGradient(cx, cy, 2, cx, cy, 26 * pulse);
+        cg.addColorStop(0, 'rgba(255,209,102,0.55)');
+        cg.addColorStop(1, 'rgba(255,209,102,0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath(); ctx.arc(cx, cy, 26 * pulse, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = '#ffd166';
+        ctx.fillRect(-6, -6, 12, 12);
+        ctx.fillStyle = '#ff4d5e';
+        ctx.fillRect(-3, -3, 6, 6);
+        ctx.restore();
+      }
+    }
   };
 
   // The player: a small archivist with a warm lantern.
+  // Squash & stretch: stretch along the move while stepping, squash on
+  // landing, easing back to exactly scale 1 at rest.
   LL.drawPlayer = function (ctx, state) {
     var P = C.palette;
     var px = state.player.px - state.cam.x, py = state.player.py - state.cam.y;
+    var p = state.player;
+    var horizontal = p.dir === 'E' || p.dir === 'W';
+    var sx = 1, sy = 1;
+    if (p.moveT < 1) {
+      var stretch = 1 + 0.15 * (1 - p.moveT);
+      if (horizontal) { sx = stretch; sy = 1 / Math.sqrt(stretch); }
+      else { sy = stretch; sx = 1 / Math.sqrt(stretch); }
+    } else if (p.landT != null && p.landT < 0.2) {
+      var k = LL.easeOutCubic(p.landT / 0.2);
+      var sq = 0.82 + 0.18 * k;   // 0.82 -> 1
+      var sq2 = 1.18 - 0.18 * k;  // 1.18 -> 1
+      if (horizontal) { sx = sq; sy = sq2; } else { sx = sq2; sy = sq; }
+    }
     ctx.save();
+    ctx.translate(px, py);
     // Lantern halo under the darkness layer (drawn first, mask cuts it).
-    var g = ctx.createRadialGradient(px, py, 4, px, py, 90);
-    g.addColorStop(0, 'rgba(255,179,71,0.5)');
+    // Unscaled: the light does not squash with the body. It pulses with
+    // the same wick flicker as the vision radius, so the two agree.
+    var haloA = 0.5 * LL.wickFlicker(state, state.timeMs);
+    haloA = Math.max(0.3, Math.min(0.65, haloA));
+    var g = ctx.createRadialGradient(0, 0, 4, 0, 0, 90);
+    g.addColorStop(0, 'rgba(255,179,71,' + haloA + ')');
     g.addColorStop(1, 'rgba(255,179,71,0)');
     ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(px, py, 90, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, 90, 0, Math.PI * 2); ctx.fill();
+    ctx.scale(sx, sy);
     // Body: hooded archivist, amber-ringed so the player reads at a glance.
     ctx.strokeStyle = P.amber;
     ctx.lineWidth = 3;
     ctx.fillStyle = '#3d2f5b';
-    ctx.beginPath(); ctx.arc(px, py, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#5b4a8a';
-    ctx.beginPath(); ctx.arc(px, py - 4, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -4, 9, 0, Math.PI * 2); ctx.fill();
     // Lantern held out in the facing direction.
-    var lx = px + (state.player.dir === 'W' ? -16 : state.player.dir === 'E' ? 16 : 0);
-    var ly = py + (state.player.dir === 'N' ? -16 : state.player.dir === 'S' ? 16 : 0);
+    var lx = p.dir === 'W' ? -16 : p.dir === 'E' ? 16 : 0;
+    var ly = p.dir === 'N' ? -16 : p.dir === 'S' ? 16 : 0;
     ctx.fillStyle = P.amber;
     ctx.beginPath(); ctx.arc(lx, ly, 6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff3d6';
@@ -210,18 +277,58 @@
       'Time: ' + LL.formatTime(state.elapsedMs),
       'Steps: ' + state.stats.steps,
       'Ledger: ' + Math.round(LL.ledgerCoverage(state) * 100) + '% charted',
+      'Wick left: ' + Math.round(state.fuel) + '%',
       'Best full run: ' + best
     ], 'Press ENTER for the next maze');
   };
 
   LL.drawRunDone = function (ctx, state) {
+    var P = C.palette;
     var best = state.bestMs > 0 ? LL.formatTime(state.bestMs) : '—';
-    sidePanel(ctx, state, 'THE ARCHIVE IS YOURS', [
-      'Total time: ' + LL.formatTime(state.stats.totalMs),
-      'Steps: ' + state.stats.steps,
-      'Dead ends: ' + state.stats.deadEnds,
-      'Best full run: ' + best
-    ], 'Press ENTER to run it again');
+    // Wider panel than the maze panel: per-maze times in a 3-column grid,
+    // tool totals, and a NEW BEST badge when this run beat the saved best.
+    // It sits on the side AWAY from the player; the maze stays visible.
+    var playerScreenX = state.player.px - state.cam.x;
+    var x = playerScreenX > C.canvasWidth / 2 ? 40 : 700;
+    var y = 120, w = 540, h = 430;
+    ctx.save();
+    ctx.fillStyle = 'rgba(16,13,28,0.94)';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = P.cyan;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x, y, w, h);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = P.cyan;
+    ctx.font = 'bold 26px Georgia, serif';
+    ctx.fillText('THE ARCHIVE IS YOURS', x + 22, y + 44);
+    // The badge gets its own line: the title is too long to share the row.
+    var off = 0;
+    if (state.newBest) {
+      ctx.fillStyle = P.gold;
+      ctx.font = 'bold 20px Georgia, serif';
+      ctx.fillText('★ NEW BEST RUN! ★', x + 22, y + 74);
+      off = 28;
+    }
+    ctx.fillStyle = P.text;
+    ctx.font = '20px Georgia, serif';
+    ctx.fillText('Total time: ' + LL.formatTime(state.stats.totalMs) + '   Best: ' + best, x + 22, y + 82 + off);
+    ctx.fillText('Steps: ' + state.stats.steps + '   Dead ends: ' + state.stats.deadEnds, x + 22, y + 112 + off);
+    ctx.fillText('Flares: ' + state.stats.flaresUsed + '   Teleports: ' + state.stats.teleports +
+      '   Shortcuts: ' + state.stats.shortcuts, x + 22, y + 142 + off);
+    ctx.fillStyle = P.amber;
+    ctx.font = 'bold 18px Georgia, serif';
+    ctx.fillText('MAZE TIMES', x + 22, y + 180 + off);
+    ctx.fillStyle = P.text;
+    ctx.font = '18px "Courier New", monospace';
+    for (var i = 0; i < C.totalMazes; i++) {
+      var col = i % 3, row = Math.floor(i / 3);
+      var t = state.stats.mazeTimes[i] != null ? LL.formatTime(state.stats.mazeTimes[i]) : '--:--';
+      ctx.fillText('M' + (i + 1) + '  ' + t, x + 22 + col * 170, y + 212 + row * 30 + off);
+    }
+    ctx.fillStyle = P.amber;
+    ctx.font = 'bold 18px Georgia, serif';
+    ctx.fillText('Press ENTER to run it again', x + 22, y + h - 20);
+    ctx.restore();
   };
 
   LL.drawWickOut = function (ctx, state) {
@@ -240,9 +347,34 @@
     ctx.fillStyle = C.palette.text;
     ctx.font = 'bold 44px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText('PAUSED', C.canvasWidth / 2, 360);
+    ctx.fillText('PAUSED', C.canvasWidth / 2, 300);
     ctx.font = '20px Georgia, serif';
-    ctx.fillText('Press P to keep exploring', C.canvasWidth / 2, 400);
+    ctx.fillText('Press P to keep exploring', C.canvasWidth / 2, 340);
+    // Accessibility toggles (S cycles shake, F toggles reduce flashing).
+    var shakeLabel = state.settings.shake >= 1 ? '100%' :
+      state.settings.shake >= 0.5 ? '50%' : 'OFF';
+    ctx.fillStyle = C.palette.amber;
+    ctx.font = 'bold 20px Georgia, serif';
+    ctx.fillText('S — screen shake: ' + shakeLabel + '    F — reduce flashing: ' +
+      (state.settings.reduceFlash ? 'ON' : 'OFF'), C.canvasWidth / 2, 400);
+    ctx.fillStyle = C.palette.textDim;
+    ctx.font = '18px Georgia, serif';
+    ctx.fillText('WASD / arrows move · F flare · Q pebble · E use', C.canvasWidth / 2, 440);
+    ctx.restore();
+  };
+
+  // Onboarding hint band: parchment text under the toast, fades on its own.
+  LL.drawHint = function (ctx, state) {
+    if (!state.hint || state.hint.t <= 0 || state.mode !== 'play') return;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, state.hint.t);
+    ctx.font = 'italic 18px Georgia, serif';
+    var w = ctx.measureText(state.hint.text).width + 28;
+    ctx.fillStyle = 'rgba(242,231,201,0.92)';
+    ctx.fillRect((C.canvasWidth - w) / 2, C.hudHeight + 52, w, 32);
+    ctx.fillStyle = '#3a2f1a';
+    ctx.textAlign = 'center';
+    ctx.fillText(state.hint.text, C.canvasWidth / 2, C.hudHeight + 75);
     ctx.restore();
   };
 

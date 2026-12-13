@@ -98,26 +98,48 @@
     framePlayerAndExit(state);
     state.mode = 'play';
     state.timeMs = 1200;
+    state.feelT = 1200;
   }
 
   // Shot 2 — a tool changes the route: a flare burns on one branch of a
   // fork while the pebble anchor glows on the other; both routes visible.
+  // Staged deep in the maze (path cell 24): the old staging at cell 10
+  // sat on the top row, so the exit-first camera pushed the player, the
+  // flare and the pop off the top of the frame. The oil pickup is a REAL
+  // step onto the oil at path cell 24, so the frame freezes its true
+  // feedback (pop +22, burst, trauma) mid-flight.
   function shotTools() {
     LL.startMaze(state, 3);
-    walkRoute(state, 10);
+    walkRoute(state, 23);
+    var path = LL.bfsPath(state.maze.grid, state.maze.cols, state.maze.rows, 0, 0,
+      state.maze.exit.cellX, state.maze.exit.cellY);
+    var cur = path[23], next = path[24];
+    // Stand on the corridor cell before the oil, then step onto it.
+    state.player.gx = cur.x + next.x + 1;
+    state.player.gy = cur.y + next.y + 1;
+    state.player.px = (state.player.gx + 0.5) * C.tile;
+    state.player.py = (state.player.gy + 0.5) * C.tile;
+    state.player.fromX = state.player.px; state.player.fromY = state.player.py;
+    state.player.moveT = 1;
+    LL.ledgerVisit(state, state.player.gx, state.player.gy);
+    LL.tryStep(state, next.x - cur.x, next.y - cur.y);
     state.elapsedMs = 61000; state.stats.steps = 96;
     state.fuel = 71;
     fillLedger(state, 0.45);
-    // Flare on the player's branch, pebble anchor on the fork behind.
+    // Freeze the pickup pop mid-flight and the burst a few frames in.
+    if (state.feel.pops.length) state.feel.pops[0].t = 0.35;
+    for (var i = 0; i < 6; i++) LL.updateParticles(state, 0.03);
+    // Flare on the player's branch, pebble anchor a few cells back on
+    // the way the player came — both markers in frame.
     LL.plantFlare(state);
-    var path = LL.bfsPath(state.maze.grid, state.maze.cols, state.maze.rows, 0, 0,
-      state.maze.exit.cellX, state.maze.exit.cellY);
-    var back = path[Math.max(0, 6)];
+    var back = path[20];
     state.pebbleAnchor = { gx: 2 * back.x + 1, gy: 2 * back.y + 1 };
     state.inventory.pebbles = 1;
     state.exitSeen = true;
     state.toast = 'Flare planted — this branch is marked. Pebble anchors the other way.';
     state.toastT = 99;
+    state.feel.trauma = 0.3; // a small, fixed shake offset for the frame
+    state.feelT = 2400;
     framePlayerAndExit(state);
     state.mode = 'play';
     state.timeMs = 2400;
@@ -132,15 +154,28 @@
     state.stats.deadEnds = 3;
     // Walk to a real dead end near the middle of the maze, so the camera
     // can centre on it and the player is never under the toast.
+    // Prefer a dead end that hides an ember cache: the shot then shows
+    // both the cost of the wrong turn and the payback waiting in it.
     var m = state.maze, found = null, bestD = 1e9;
     var ccx = m.W / 2, ccy = m.H / 2;
-    for (var y = 1; y < m.H - 1; y++) {
-      for (var x = 1; x < m.W - 1; x++) {
-        if (!LL.isDeadEnd(m, x, y)) continue;
-        var dStart = (x - 1) * (x - 1) + (y - 1) * (y - 1);
+    if (m.caches) {
+      for (var ci = 0; ci < m.caches.length; ci++) {
+        var ca = m.caches[ci];
+        var dStart = (ca.x - 1) * (ca.x - 1) + (ca.y - 1) * (ca.y - 1);
         if (dStart < 64) continue;
-        var dCentre = (x - ccx) * (x - ccx) + (y - ccy) * (y - ccy);
-        if (dCentre < bestD) { bestD = dCentre; found = { x: x, y: y }; }
+        var dC = (ca.x - ccx) * (ca.x - ccx) + (ca.y - ccy) * (ca.y - ccy);
+        if (dC < bestD) { bestD = dC; found = { x: ca.x, y: ca.y }; }
+      }
+    }
+    if (!found) {
+      for (var y = 1; y < m.H - 1; y++) {
+        for (var x = 1; x < m.W - 1; x++) {
+          if (!LL.isDeadEnd(m, x, y)) continue;
+          var dStart2 = (x - 1) * (x - 1) + (y - 1) * (y - 1);
+          if (dStart2 < 64) continue;
+          var dCentre = (x - ccx) * (x - ccx) + (y - ccy) * (y - ccy);
+          if (dCentre < bestD) { bestD = dCentre; found = { x: x, y: y }; }
+        }
       }
     }
     if (found) {
@@ -152,6 +187,13 @@
       state.deadEndCells.add(found.x + ',' + found.y);
       state.inDeadEnd = true;
       state.deadEndFlash = 1;
+      // The true dead-end feedback, frozen mid-flight: red flash, shake,
+      // and the floating wick cost.
+      LL.feedback(state, 'medium', state.player.px, state.player.py,
+        { pop: '−6', popColor: C.palette.red, particleColor: C.palette.red,
+          flashColor: C.palette.red, particles: 8 });
+      if (state.feel.pops.length) state.feel.pops[0].t = 0.4;
+      state.feel.trauma = 0.45;
     }
     fillLedger(state, 0.5);
     LL.ledgerVisit(state, state.player.gx, state.player.gy);
@@ -159,6 +201,7 @@
     state.toastT = 99;
     state.mode = 'play';
     state.timeMs = 900;
+    state.feelT = 900;
     LL.update(state, 0); // settle the camera on the player
   }
 
@@ -179,11 +222,22 @@
     LL.ledgerVisit(state, state.player.gx, state.player.gy);
     state.exitSeen = true;
     LL.exitFanfare(state);
-    // Advance the particles a little so the burst is mid-flight.
-    for (var i = 0; i < 10; i++) LL.updateParticles(state, 0.03);
     state.mode = 'mazeDone';
     state.timeMs = 1800;
-    LL.update(state, 0);
+    LL.update(state, 0); // settle the camera on the player (on the exit)
+    // The true finish feedback, frozen mid-punch: hit-stop, zoom, pop.
+    var ex = (state.maze.exit.x + 0.5) * C.tile;
+    var ey = (state.maze.exit.y + 0.5) * C.tile;
+    LL.feedback(state, 'large', ex, ey,
+      { pop: 'CHARTED!', popColor: C.palette.cyan, particleColor: C.palette.cyan,
+        flashColor: C.palette.cyan, zoom: true,
+        zoomCx: ex - state.cam.x, zoomCy: ey - state.cam.y });
+    if (state.feel.pops.length) state.feel.pops[0].t = 0.3;
+    state.feel.zoomT = 0.07; // frozen early in the punch (~3% zoom)
+    state.feel.trauma = 0.7;
+    state.feelT = 1800;
+    // Advance the particles a little so the burst is mid-flight.
+    for (var i = 0; i < 10; i++) LL.updateParticles(state, 0.03);
   }
 
   var SHOTS = { '1': shotCover, '2': shotTools, '3': shotDeadEnd, '4': shotFinish };
@@ -202,7 +256,10 @@
     function frame(now) {
       var dt = Math.min(0.05, (now - last) / 1000 || 0.016);
       last = now;
-      LL.update(state, dt);
+      // Hit-stop: game time scales, real time does not (shake decay,
+      // flash fade and the stop's own countdown all run on real time).
+      var dtGame = state.feel ? dt * state.feel.timeScale : dt;
+      LL.update(state, dtGame, dt);
       LL.render(ctx, state);
       requestAnimationFrame(frame);
     }

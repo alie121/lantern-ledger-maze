@@ -162,12 +162,45 @@
       }
     }
 
+    // Ember caches: a small refund hidden in some dead ends (maze 2+),
+    // so a wrong turn can still pay. Dead ends are never on the solution
+    // path, so caches never block the route. Deterministic: picked from
+    // the seeded rng, so the same seed always hides them in the same cells.
+    var caches = [];
+    var mn = opts.mazeNumber || 1;
+    if (mn >= 2) {
+      var deadCells = [];
+      for (var cy = 1; cy < H - 1; cy++) {
+        for (var cx = 1; cx < W - 1; cx++) {
+          if (grid[cy][cx] !== '.') continue;
+          if (cx === exitChar.x && cy === exitChar.y) continue;
+          if (cx === 1 && cy === 1) continue; // the start is not a dead end to loot
+          if (keyCell && cx === keyCell.x && cy === keyCell.y) continue;
+          // Same definition the game uses for the dead-end cost (exactly
+          // one walkable neighbour), so a cache always sits in a real dead end.
+          if (LL.isDeadEnd({ grid: grid, W: W, H: H, door: door }, cx, cy)) {
+            deadCells.push({ x: cx, y: cy });
+          }
+        }
+      }
+      // Seeded shuffle, then take 1 cache (mazes 2-4) or 2 (mazes 5+).
+      for (var si = deadCells.length - 1; si > 0; si--) {
+        var sj = Math.floor(rnd() * (si + 1));
+        var tmp = deadCells[si]; deadCells[si] = deadCells[sj]; deadCells[sj] = tmp;
+      }
+      var want = mn >= 5 ? 2 : 1;
+      for (var ci = 0; ci < want && ci < deadCells.length; ci++) {
+        caches.push({ x: deadCells[ci].x, y: deadCells[ci].y, taken: false });
+      }
+    }
+
     return {
       cols: cols, rows: rows, W: W, H: H, grid: grid, seed: seed,
       name: opts.name || '',
       start: { x: 1, y: 1, cellX: 0, cellY: 0 },
       exit: { x: exitChar.x, y: exitChar.y, cellX: exitCell.x, cellY: exitCell.y },
       oils: oils, door: door, keyCell: keyCell, oneWay: oneWay, shortcut: shortcut,
+      caches: caches,
       solutionLength: path.length
     };
   };

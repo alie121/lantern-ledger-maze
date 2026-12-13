@@ -24,6 +24,24 @@
       }
       LL.audioUnlock();
       if (ev.repeat) return;
+      // Pause-menu accessibility toggles: S cycles shake 100/50/OFF,
+      // F toggles reduce flashing. Saved at once, so they survive reloads.
+      if (state.mode === 'pause' && code === 'KeyS') {
+        state.settings.shake = state.settings.shake >= 1 ? 0.5 :
+          state.settings.shake >= 0.5 ? 0 : 1;
+        LL.saveSettings(state.settings);
+        LL.audioBlip('step'); // small-tier tick for the toggle
+        LL.setToast(state, 'Screen shake: ' +
+          (state.settings.shake >= 1 ? '100%' : state.settings.shake >= 0.5 ? '50%' : 'OFF'));
+        return;
+      }
+      if (state.mode === 'pause' && code === 'KeyF') {
+        state.settings.reduceFlash = !state.settings.reduceFlash;
+        LL.saveSettings(state.settings);
+        LL.audioBlip('step'); // small-tier tick for the toggle
+        LL.setToast(state, 'Reduce flashing: ' + (state.settings.reduceFlash ? 'ON' : 'OFF'));
+        return;
+      }
       var d = dirOf(code);
       if (d) {
         held[code] = true;

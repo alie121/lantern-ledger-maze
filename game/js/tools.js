@@ -20,6 +20,7 @@
       }
     }
     state.inventory.flares--;
+    state.stats.flaresUsed++;
     var f = {
       gx: state.player.gx, gy: state.player.gy,
       px: state.player.px, py: state.player.py
@@ -32,6 +33,8 @@
         if (LL.isWalkable(state.maze, gx, gy)) LL.ledgerVisit(state, gx, gy);
       }
     }
+    LL.feedback(state, 'small', state.player.px, state.player.py,
+      { particleColor: C.palette.amber, flashColor: C.palette.amber, particles: 6 });
     LL.setToast(state, 'Flare planted — this branch is marked in the ledger.');
     LL.audioBlip('flare');
     LL.burst(state, state.player.px, state.player.py, C.palette.amber, 14);
@@ -48,6 +51,8 @@
     if (!state.pebbleAnchor) {
       state.inventory.pebbles--;
       state.pebbleAnchor = { gx: state.player.gx, gy: state.player.gy };
+      LL.feedback(state, 'small', state.player.px, state.player.py,
+        { particleColor: C.palette.cyan, particles: 6 });
       LL.setToast(state, 'Pebble anchored here — press Q again to jump back.');
       LL.audioBlip('pebble');
       return true;
@@ -57,6 +62,7 @@
       return false;
     }
     state.fuel -= C.fuelTeleportCost;
+    state.stats.teleports++;
     state.player.gx = state.pebbleAnchor.gx;
     state.player.gy = state.pebbleAnchor.gy;
     state.player.px = (state.pebbleAnchor.gx + 0.5) * C.tile;
@@ -65,6 +71,9 @@
     state.player.moveT = 1;
     state.pebbleAnchor = null;
     LL.ledgerVisit(state, state.player.gx, state.player.gy);
+    LL.feedback(state, 'medium', state.player.px, state.player.py,
+      { pop: '−10', popColor: C.palette.cyan, particleColor: C.palette.cyan,
+        flashColor: C.palette.cyan, particles: 8 });
     LL.setToast(state, 'Teleported back to the pebble — 10 wick spent.');
     LL.audioBlip('teleport');
     LL.burst(state, state.player.px, state.player.py, C.palette.cyan, 18);
@@ -84,6 +93,10 @@
     state.inventory.keys--;
     m.door.open = true;
     m.grid[m.door.wallY][m.door.wallX] = '.';
+    LL.feedback(state, 'medium',
+      (m.door.wallX + 0.5) * C.tile, (m.door.wallY + 0.5) * C.tile,
+      { pop: 'OPEN', popColor: C.palette.gold, particleColor: C.palette.gold,
+        flashColor: C.palette.gold, particles: 14 });
     LL.setToast(state, 'The locked door swings open.');
     LL.audioBlip('door');
     return true;
@@ -100,8 +113,13 @@
       return false;
     }
     state.fuel -= C.fuelShortcutCost;
+    state.stats.shortcuts++;
     m.shortcut.broken = true;
     m.grid[m.shortcut.y][m.shortcut.x] = '.';
+    LL.feedback(state, 'medium',
+      (m.shortcut.x + 0.5) * C.tile, (m.shortcut.y + 0.5) * C.tile,
+      { pop: '−15', popColor: C.palette.gold, particleColor: C.palette.gold,
+        flashColor: C.palette.gold, particles: 12, trauma: 0.5 });
     LL.setToast(state, 'Cracked wall broken — a shortcut opens! (−15 wick)');
     LL.audioBlip('break');
     LL.burst(state, (m.shortcut.x + 0.5) * C.tile, (m.shortcut.y + 0.5) * C.tile, C.palette.gold, 22);
