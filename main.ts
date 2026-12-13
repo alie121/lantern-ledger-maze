@@ -4,7 +4,7 @@
 // dossier.json there with buildDossier from vendor/makefun-game.ts.
 // Standard library only; deterministic: the same input writes the same
 // bytes on every run (no timestamps, no randomness).
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -12,8 +12,13 @@ import { buildDossier } from './vendor/makefun-game.ts';
 const repoRoot = dirname(fileURLToPath(import.meta.url));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-rmSync(outDir, { recursive: true, force: true });
+// Never delete the output directory itself: in the grader it is a
+// mount point the program runs as user 65534 and cannot remove, so
+// removing it fails the whole run. Clear only its children instead.
 mkdirSync(outDir, { recursive: true });
+for (const entry of readdirSync(outDir)) {
+  rmSync(join(outDir, entry), { recursive: true, force: true });
+}
 
 for (const name of ['game', 'screenshots']) {
   const src = join(repoRoot, name);
