@@ -92,8 +92,10 @@
     if (state.mode !== 'play' || state.player.moveT < 1) return false;
     var p = state.player, m = state.maze;
     var nx = p.gx + dx, ny = p.gy + dy;
-    // One-way door: only eastward through its cell.
-    if (m.oneWay && nx === m.oneWay.x && ny === m.oneWay.y && dx <= 0) {
+    // One-way door: it only blocks travelling west through its cell
+    // (entering it from the east, or leaving it westward).
+    if (m.oneWay && dx < 0 && (nx === m.oneWay.x && ny === m.oneWay.y ||
+        p.gx === m.oneWay.x && p.gy === m.oneWay.y)) {
       LL.setToast(state, 'One-way door — it only opens eastward.');
       return false;
     }

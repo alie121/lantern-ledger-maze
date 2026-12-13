@@ -34,15 +34,15 @@
     ctx.strokeStyle = '#8a7a52';
     ctx.lineWidth = 3;
     ctx.strokeRect(L.x, L.y, L.w, L.h);
-    // Title.
+    // Title: short, so it can never be clipped by the panel edge.
     ctx.fillStyle = '#3a2f1a';
     ctx.font = 'bold 17px Georgia, serif';
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText('LEDGER — ' + state.maze.name.toUpperCase(), L.x + 10, L.y + 22);
+    ctx.fillText('LEDGER', L.x + 10, L.y + 22);
     var pct = Math.round(LL.ledgerCoverage(state) * 100);
     ctx.font = '14px Georgia, serif';
     ctx.fillStyle = '#6b5a33';
-    ctx.fillText(pct + '% charted', L.x + 10, L.y + 40);
+    ctx.fillText(state.maze.name + ' · ' + pct + '% charted', L.x + 10, L.y + 40);
 
     // Map area: scale the maze to fit the panel.
     var mapX = L.x + 10, mapY = L.y + 48, mapW = L.w - 20, mapH = L.h - 58;

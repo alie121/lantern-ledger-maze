@@ -100,30 +100,49 @@
         open: false
       };
       grid[door.wallY][door.wallX] = 'D';
-      // Key: farthest floor cell from the solution path, in a side branch.
+      // Key: farthest floor cell reachable WITHOUT opening the door,
+      // in a side branch — so the key can never be stranded behind
+      // the very door it opens (that would soft-lock the maze).
+      var closed = LL.bfsDistancesClosed(grid, cols, rows, 0, 0);
       var far = null, farD = -1;
       for (y = 0; y < rows; y++) for (x = 0; x < cols; x++) {
         if (!isFloor(x, y)) continue;
+        if (closed[y][x] < 0) continue; // unreachable with the door shut
         var onPath = false;
         for (var k = 0; k < path.length; k++) {
           if (path[k].x === x && path[k].y === y) { onPath = true; break; }
         }
         if (onPath) continue;
-        var dd = dist[y][x];
+        var dd = closed[y][x];
         if (dd > farD) { farD = dd; far = { x: x, y: y }; }
       }
-      if (far) {
+      if (!far) {
+        // Degenerate maze with no off-path branch: put the key early on
+        // the path itself, before the door, so the maze stays solvable.
+        far = path[Math.min(2, path.length - 1)];
+      }
+      {
         var kc = cellToChar(far.x, far.y);
         keyCell = { x: kc.x, y: kc.y, cellX: far.x, cellY: far.y, taken: false };
       }
     }
 
-    // One-way door: a floor cell that only lets you through eastward.
+    // One-way door: sits on a solution step that runs eastward, so the
+    // maze stays solvable — it only blocks travelling west through it.
     var oneWay = null;
     if (opts.hasOneWay && path.length > 10) {
-      var ow = path[Math.floor(path.length * 0.35)];
-      var oc = cellToChar(ow.x, ow.y);
-      oneWay = { x: oc.x, y: oc.y, cellX: ow.x, cellY: ow.y, dir: 'E' };
+      var owStep = -1;
+      for (var oi = Math.floor(path.length * 0.3); oi < Math.floor(path.length * 0.6); oi++) {
+        if (path[oi + 1].x === path[oi].x + 1 && path[oi + 1].y === path[oi].y) {
+          owStep = oi + 1;
+          break;
+        }
+      }
+      if (owStep > 0) {
+        var ow = path[owStep];
+        var oc = cellToChar(ow.x, ow.y);
+        oneWay = { x: oc.x, y: oc.y, cellX: ow.x, cellY: ow.y, dir: 'E' };
+      }
     }
 
     // Cracked shortcut wall: pay wick to break through (route-changing tool).
@@ -145,6 +164,7 @@
 
     return {
       cols: cols, rows: rows, W: W, H: H, grid: grid, seed: seed,
+      name: opts.name || '',
       start: { x: 1, y: 1, cellX: 0, cellY: 0 },
       exit: { x: exitChar.x, y: exitChar.y, cellX: exitCell.x, cellY: exitCell.y },
       oils: oils, door: door, keyCell: keyCell, oneWay: oneWay, shortcut: shortcut,
@@ -167,6 +187,29 @@
         if (dist[ny][nx] !== -1) continue;
         var wx = cur[0] + nx + 1, wy = cur[1] + ny + 1;
         if (grid[wy][wx] === '#') continue;
+        dist[ny][nx] = dist[cur[1]][cur[0]] + 1;
+        q.push([nx, ny]);
+      }
+    }
+    return dist;
+  };
+
+  // BFS distances with locked doors ('D') and cracked walls ('C') treated
+  // as walls: what the player can reach before opening anything.
+  LL.bfsDistancesClosed = function (grid, cols, rows, sx, sy) {
+    var dist = [];
+    for (var y = 0; y < rows; y++) dist.push(new Array(cols).fill(-1));
+    var q = [[sx, sy]];
+    dist[sy][sx] = 0;
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (q.length) {
+      var cur = q.shift();
+      for (var d = 0; d < 4; d++) {
+        var nx = cur[0] + dirs[d][0], ny = cur[1] + dirs[d][1];
+        if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) continue;
+        if (dist[ny][nx] !== -1) continue;
+        var wx = cur[0] + nx + 1, wy = cur[1] + ny + 1;
+        if (grid[wy][wx] !== '.') continue;
         dist[ny][nx] = dist[cur[1]][cur[0]] + 1;
         q.push([nx, ny]);
       }

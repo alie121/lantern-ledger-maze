@@ -63,28 +63,38 @@
     }
   }
 
-  // Place the camera so the player and the exit are both in frame.
+  // Place the camera so the player and the exit are both in frame, with
+  // margins: the exit never sits on the bottom edge, the player never
+  // hides under the toast.
   function framePlayerAndExit(st) {
     var px = st.player.px, py = st.player.py;
     var ex = (st.maze.exit.x + 0.5) * C.tile, ey = (st.maze.exit.y + 0.5) * C.tile;
+    var mw = st.maze.W * C.tile, mh = st.maze.H * C.tile;
+    var maxX = Math.max(0, mw - C.canvasWidth);
+    var maxY = Math.max(0, mh - (C.canvasHeight - C.hudHeight));
     var cx = (px + ex) / 2 - C.canvasWidth / 2;
     var cy = (py + ey) / 2 - (C.hudHeight + C.canvasHeight) / 2;
-    var mw = st.maze.W * C.tile, mh = st.maze.H * C.tile;
-    st.cam.x = Math.max(0, Math.min(Math.max(0, mw - C.canvasWidth), cx));
-    st.cam.y = Math.max(0, Math.min(Math.max(0, mh - (C.canvasHeight - C.hudHeight)), cy));
-    // Keep the player inside the frame after clamping.
-    st.player.px = Math.max(st.cam.x + 60, Math.min(st.cam.x + C.canvasWidth - 60, st.player.px));
+    st.cam.x = Math.max(0, Math.min(maxX, cx));
+    st.cam.y = Math.max(0, Math.min(maxY, cy));
+    // Margins: the player stays clear of the toast band, and then the
+    // exit is pulled fully into frame — the exit wins when the two
+    // constraints conflict, because the cover must show the gate.
+    if (py - st.cam.y < 170) st.cam.y = Math.max(0, py - 170);
+    if (ey - st.cam.y > 620) st.cam.y = Math.min(maxY, ey - 620);
+    if (px - st.cam.x < 60) st.cam.x = Math.max(0, px - 60);
+    if (ex - st.cam.x > C.canvasWidth - 60) st.cam.x = Math.min(maxX, ex - (C.canvasWidth - 60));
   }
 
   // Shot 1 — cover: mid-run on maze 3, lantern lit, ledger ~60% full,
   // full HUD, the cyan exit gate visible in the distance.
   function shotCover() {
     LL.startMaze(state, 3);
+    walkRoute(state, 22); // deep enough that player and exit share a frame
     state.elapsedMs = 83000; state.stats.steps = 142;
     state.fuel = 64;
-    walkRoute(state, 14);
     fillLedger(state, 0.6);
     state.exitSeen = true;
+    state.toast = ''; state.toastT = 0; // nothing covering the player
     framePlayerAndExit(state);
     state.mode = 'play';
     state.timeMs = 1200;
@@ -94,9 +104,9 @@
   // fork while the pebble anchor glows on the other; both routes visible.
   function shotTools() {
     LL.startMaze(state, 3);
+    walkRoute(state, 10);
     state.elapsedMs = 61000; state.stats.steps = 96;
     state.fuel = 71;
-    walkRoute(state, 10);
     fillLedger(state, 0.45);
     // Flare on the player's branch, pebble anchor on the fork behind.
     LL.plantFlare(state);
@@ -120,13 +130,17 @@
     state.elapsedMs = 47000; state.stats.steps = 88;
     state.fuel = 9;
     state.stats.deadEnds = 3;
-    // Walk to a real dead end: scan floor cells for one far from the start.
-    var m = state.maze, found = null;
-    for (var y = 1; y < m.H - 1 && !found; y++) {
-      for (var x = 1; x < m.W - 1 && !found; x++) {
-        if (LL.isDeadEnd(m, x, y) && (x - 1) * (x - 1) + (y - 1) * (y - 1) > 100) {
-          found = { x: x, y: y };
-        }
+    // Walk to a real dead end near the middle of the maze, so the camera
+    // can centre on it and the player is never under the toast.
+    var m = state.maze, found = null, bestD = 1e9;
+    var ccx = m.W / 2, ccy = m.H / 2;
+    for (var y = 1; y < m.H - 1; y++) {
+      for (var x = 1; x < m.W - 1; x++) {
+        if (!LL.isDeadEnd(m, x, y)) continue;
+        var dStart = (x - 1) * (x - 1) + (y - 1) * (y - 1);
+        if (dStart < 64) continue;
+        var dCentre = (x - ccx) * (x - ccx) + (y - ccy) * (y - ccy);
+        if (dCentre < bestD) { bestD = dCentre; found = { x: x, y: y }; }
       }
     }
     if (found) {
@@ -154,6 +168,7 @@
     LL.startMaze(state, 1);
     state.elapsedMs = 38000; state.stats.steps = 57;
     state.fuel = 48;
+    state.toast = ''; state.toastT = 0;
     fillLedger(state, 0.85);
     state.player.gx = state.maze.exit.x;
     state.player.gy = state.maze.exit.y;

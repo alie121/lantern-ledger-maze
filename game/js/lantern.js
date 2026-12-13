@@ -46,31 +46,41 @@
   LL.wickIsLow = function (state) { return state.fuel <= 25; };
 
   // Draw the darkness mask over the maze area: everything outside the
-  // lantern's glow (plus planted flares) is hidden in ink.
+  // lantern's glow (plus planted flares) is hidden in ink. The mask is
+  // built on an offscreen canvas so punching holes in it never erases
+  // the maze drawn underneath on the main canvas.
+  LL._darkCanvas = null;
   LL.drawDarkness = function (ctx, state, cam, timeMs) {
     var W = C.canvasWidth, H = C.canvasHeight;
+    if (!LL._darkCanvas) {
+      LL._darkCanvas = document.createElement('canvas');
+      LL._darkCanvas.width = W;
+      LL._darkCanvas.height = H;
+    }
+    var dark = LL._darkCanvas.getContext('2d');
+    dark.clearRect(0, 0, W, H);
+    dark.fillStyle = 'rgba(5,4,10,0.78)';
+    dark.fillRect(0, C.hudHeight, W, H - C.hudHeight);
+    dark.globalCompositeOperation = 'destination-out';
     var px = state.player.px - cam.x, py = state.player.py - cam.y;
-    ctx.save();
-    ctx.fillStyle = 'rgba(5,4,10,0.86)';
-    ctx.fillRect(0, C.hudHeight, W, H - C.hudHeight);
-    ctx.globalCompositeOperation = 'destination-out';
     var r = LL.lanternRadius(state, timeMs);
-    var g = ctx.createRadialGradient(px, py, r * 0.15, px, py, r);
+    var g = dark.createRadialGradient(px, py, r * 0.15, px, py, r);
     g.addColorStop(0, 'rgba(0,0,0,1)');
     g.addColorStop(0.7, 'rgba(0,0,0,0.85)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+    dark.fillStyle = g;
+    dark.beginPath(); dark.arc(px, py, r, 0, Math.PI * 2); dark.fill();
     // Planted flares punch their own holes in the dark.
     for (var i = 0; i < state.flares.length; i++) {
       var f = state.flares[i];
       var fx = f.px - cam.x, fy = f.py - cam.y;
-      var fg = ctx.createRadialGradient(fx, fy, 8, fx, fy, 120);
+      var fg = dark.createRadialGradient(fx, fy, 8, fx, fy, 120);
       fg.addColorStop(0, 'rgba(0,0,0,0.95)');
       fg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = fg;
-      ctx.beginPath(); ctx.arc(fx, fy, 120, 0, Math.PI * 2); ctx.fill();
+      dark.fillStyle = fg;
+      dark.beginPath(); dark.arc(fx, fy, 120, 0, Math.PI * 2); dark.fill();
     }
-    ctx.restore();
+    dark.globalCompositeOperation = 'source-over';
+    ctx.drawImage(LL._darkCanvas, 0, 0);
   };
 })();

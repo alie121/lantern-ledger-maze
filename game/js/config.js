@@ -18,16 +18,16 @@
     fuelOilPickup: 22,        // wick restored by an oil flask
     fuelShortcutCost: 15,     // wick paid to break a cracked shortcut wall
     fuelTeleportCost: 10,     // wick paid to teleport back to a pebble
-    lanternRadiusBase: 185,   // px of clear vision at full wick
-    lanternRadiusMin: 78,     // px when the wick is nearly gone
+    lanternRadiusBase: 320,   // px of clear vision at full wick
+    lanternRadiusMin: 140,     // px when the wick is nearly gone
     palette: {
       paper: '#0b0a12',
-      paperLight: '#14121f',
-      inkWall: '#2e2a4a',     // thick ink walls
-      inkWallTop: '#4a4470',
-      corridor: '#171423',
-      corridorSeen: '#1e1a30',
-      floorSpeck: '#221d38',
+      paperLight: '#1a1626',
+      inkWall: '#3d3670',     // thick ink walls
+      inkWallTop: '#6b61a0',
+      corridor: '#241f3d',
+      corridorSeen: '#2e2850',
+      floorSpeck: '#3a3260',
       amber: '#ffb347',       // lantern warmth
       amberDim: '#c98a2e',
       cyan: '#39e6d6',        // the exit — always the brightest thing

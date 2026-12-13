@@ -19,10 +19,18 @@
     LL.drawPickups(ctx, state);
     LL.drawExit(ctx, state, state.cam, state.timeMs);
     LL.drawPlayer(ctx, state);
-    LL.drawParticles(ctx, state, state.cam);
     LL.drawDarkness(ctx, state, state.cam, state.timeMs);
+    // The exit gate is a beacon: it glows through the dark so it is
+    // always findable, even from the far side of the maze.
+    LL.drawExit(ctx, state, state.cam, state.timeMs);
+    // Particles after the darkness so the finish fanfare pops.
+    LL.drawParticles(ctx, state, state.cam);
     LL.drawExitHint(ctx, state, state.cam);
-    LL.drawLedger(ctx, state);
+    // The end-of-maze panel already reports the ledger, so the ledger
+    // steps aside and never fights the panel for the corner.
+    if (state.mode !== 'mazeDone' && state.mode !== 'runDone' && state.mode !== 'wickOut') {
+      LL.drawLedger(ctx, state);
+    }
     LL.drawHud(ctx, state);
     LL.drawToast(ctx, state);
     if (state.mode === 'pause') LL.drawPause(ctx, state);
@@ -151,11 +159,13 @@
     g.addColorStop(1, 'rgba(255,179,71,0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(px, py, 90, 0, Math.PI * 2); ctx.fill();
-    // Body: hooded archivist.
+    // Body: hooded archivist, amber-ringed so the player reads at a glance.
+    ctx.strokeStyle = P.amber;
+    ctx.lineWidth = 3;
     ctx.fillStyle = '#3d2f5b';
-    ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px, py, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#5b4a8a';
-    ctx.beginPath(); ctx.arc(px, py - 4, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px, py - 4, 9, 0, Math.PI * 2); ctx.fill();
     // Lantern held out in the facing direction.
     var lx = px + (state.player.dir === 'W' ? -16 : state.player.dir === 'E' ? 16 : 0);
     var ly = py + (state.player.dir === 'N' ? -16 : state.player.dir === 'S' ? 16 : 0);
@@ -166,11 +176,13 @@
     ctx.restore();
   };
 
-  // Shared end-of-maze panel: sits on the right, the game stays visible
-  // behind it — never a modal that covers the maze.
-  function sidePanel(ctx, title, lines, hint) {
+  // Shared end-of-maze panel: sits on the side AWAY from the player,
+  // the game stays visible behind it — never a modal that covers the maze.
+  function sidePanel(ctx, state, title, lines, hint) {
     var P = C.palette;
-    var x = 860, y = 150, w = 380, h = 150 + lines.length * 34;
+    var playerScreenX = state.player.px - state.cam.x;
+    var x = playerScreenX > C.canvasWidth / 2 ? 40 : 860;
+    var y = 150, w = 380, h = 150 + lines.length * 34;
     ctx.save();
     ctx.fillStyle = 'rgba(16,13,28,0.94)';
     ctx.fillRect(x, y, w, h);
@@ -194,7 +206,7 @@
 
   LL.drawMazeDone = function (ctx, state) {
     var best = state.bestMs > 0 ? LL.formatTime(state.bestMs) : '—';
-    sidePanel(ctx, 'MAZE ' + state.mazeNumber + ' CHARTED', [
+    sidePanel(ctx, state, 'MAZE ' + state.mazeNumber + ' CHARTED', [
       'Time: ' + LL.formatTime(state.elapsedMs),
       'Steps: ' + state.stats.steps,
       'Ledger: ' + Math.round(LL.ledgerCoverage(state) * 100) + '% charted',
@@ -204,7 +216,7 @@
 
   LL.drawRunDone = function (ctx, state) {
     var best = state.bestMs > 0 ? LL.formatTime(state.bestMs) : '—';
-    sidePanel(ctx, 'THE ARCHIVE IS YOURS', [
+    sidePanel(ctx, state, 'THE ARCHIVE IS YOURS', [
       'Total time: ' + LL.formatTime(state.stats.totalMs),
       'Steps: ' + state.stats.steps,
       'Dead ends: ' + state.stats.deadEnds,
@@ -213,7 +225,7 @@
   };
 
   LL.drawWickOut = function (ctx, state) {
-    sidePanel(ctx, 'THE WICK DIES', [
+    sidePanel(ctx, state, 'THE WICK DIES', [
       'Maze ' + state.mazeNumber + ' of ' + C.totalMazes,
       'Time: ' + LL.formatTime(state.elapsedMs),
       'Steps: ' + state.stats.steps,
@@ -239,10 +251,10 @@
     ctx.save();
     ctx.fillStyle = P.paper;
     ctx.fillRect(0, 0, C.canvasWidth, C.canvasHeight);
-    // Decorative maze bars.
+    // Decorative maze bars along the bottom, clear of the text above.
     ctx.fillStyle = P.inkWall;
     for (var i = 0; i < 9; i++) {
-      ctx.fillRect(60 + i * 132, 470, 18, 150 + ((i * 37) % 60));
+      ctx.fillRect(60 + i * 132, 590, 18, 80 + ((i * 37) % 50));
     }
     ctx.fillStyle = P.amber;
     ctx.font = 'bold 64px Georgia, serif';

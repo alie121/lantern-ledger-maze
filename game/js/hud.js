@@ -24,13 +24,14 @@
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
 
-    // Title.
+    // Title + maze name only (the unlock note lives in the toast, so
+    // this line can never collide with the timer on the right).
     ctx.fillStyle = P.amber;
     ctx.font = 'bold 26px Georgia, serif';
     ctx.fillText('LANTERN & LEDGER', 18, 36);
     ctx.fillStyle = P.textDim;
     ctx.font = '16px Georgia, serif';
-    ctx.fillText(state.maze.name + '  ·  ' + state.params.unlockNote, 18, 62);
+    ctx.fillText(state.maze.name, 18, 62);
 
     // Maze counter.
     ctx.fillStyle = P.text;
@@ -68,11 +69,14 @@
     ctx.strokeRect(bx, by, bw, bh);
     ctx.fillStyle = low ? P.red : P.text;
     ctx.font = 'bold 18px "Courier New", monospace';
-    ctx.fillText(Math.round(state.fuel) + '%', bx + bw + 10, by + 19);
+    var pctText = Math.round(state.fuel) + '%';
+    ctx.fillText(pctText, bx + bw + 10, by + 19);
     if (low) {
+      // "WICK LOW!" sits on the same line as the percentage, clear of
+      // the tool counts below the bar.
       ctx.fillStyle = P.red;
-      ctx.font = 'bold 16px Georgia, serif';
-      ctx.fillText('WICK LOW!', bx, by + 44);
+      ctx.font = 'bold 18px Georgia, serif';
+      ctx.fillText('WICK LOW!', bx + bw + 18 + ctx.measureText(pctText).width, by + 19);
     }
 
     // Tool counts.
